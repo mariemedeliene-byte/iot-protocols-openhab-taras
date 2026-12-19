@@ -1,0 +1,112 @@
+// 30_emulator_ble.rules - BLE-емулятор (шлюз BLE->MQTT). Тик cron кожні 5 с, робота кожні 25 с.
+// Cron "0/25" дав би інтервали 25/25/10 с (60 не ділиться на 25), тому крок 25 с відраховується
+// від мітки Sim_BleLastTick з похибкою не більше одного тіка.
+
+val String BEACON_UUID = "7f3a1c2e-5b94-4d6a-9e21-0c8d4b5a6f70"
+
+// sint16 / uint16 LE у hex, як у GATT-характеристиках
+val toLeHex = [ int v |
+    val int u = if (v < 0) v + 65536 else v
+    String::format("%02X%02X", u % 256, (u / 256) % 256)
+]
+
+rule "BLE: тик емулятора (кожні 25 с)"
+when
+    Time cron "0/5 * * * * ?"
+then
+    if (Sys_EmulationActive.state != ON || Sim_Temperature.state == NULL) return;
+    val long nowMs = now.toInstant.toEpochMilli
+    val long last = (Sim_BleLastTick.state as Number).longValue
+    if (nowMs - last < 24000) return;
+    Sim_BleLastTick.postUpdate(nowMs)
+
+
+    // Адаптер: стан і результат сканування
+    Pub_BleAdapterState.sendCommand("up")
+
+    // RSSI датчика і beacon: блукання, межі -70..-30 dBm
+    var double r = (Sim_BleRssi.state as Number).doubleValue + (-52.0 - (Sim_BleRssi.state as Number).doubleValue) * 0.2 + (Math::random - 0.5) * 10.0
+    r = Math::max(-70.0, Math::min(-30.0, r))
+    Sim_BleRssi.postUpdate(r)
+    var double br = (Sim_BeaconRssi.state as Number).doubleValue + (-55.0 - (Sim_BeaconRssi.state as Number).doubleValue) * 0.15 + (Math::random - 0.5) * 16.0
+    br = Math::max(-70.0, Math::min(-30.0, br))
+    Sim_BeaconRssi.postUpdate(br)
+
+    val boolean scanOn = Ble_AdapterScan.state != OFF
+    if (scanOn) {
+        val String devs = '{"scan":"on","count":2,"devices":[{"address":"AA:BB:CC:DD:EE:01","name":"WS-Sensor","rssi":' + Math::round(r) + '},{"address":"AA:BB:CC:DD:EE:02","name":"WS-Beacon","rssi":' + Math::round(br) + '}]}'
+        Pub_BleAdapterDevices.sendCommand(devs)
+    } else {
+        Pub_BleAdapterDevices.sendCommand('{"scan":"off","count":0,"devices":[]}')
+    }
+
+    // Стабільність з'єднання: 8 % шанс обриву на 1..3 тіки; під час обриву GATT не оновлюється
+    var int drop = (Sim_BleDropTicks.state as Number).intValue
+    var int reconnects = (Sim_BleReconnects.state as Number).intValue
+    if (drop == 0 && scanOn && Math::random < 0.08) {
+        drop = 1 + Math::round(Math::random * 2).intValue
+        logWarn("BLE", "Імітація обриву з'єднання на " + drop + " тік(и)")
+    }
+    if (drop > 0 || !scanOn) {
+        if (drop > 0) {
+            drop = drop - 1
+            if (drop == 0) reconnects = reconnects + 1
+        }
+        Sim_BleDropTicks.postUpdate(drop)
+        Sim_BleReconnects.postUpdate(reconnects)
+        Pub_BleLink.sendCommand("disconnected")
+        Pub_BleState.sendCommand('{"state":"' + (if (drop > 0) "reconnecting" else "disconnected") + '","rssi":' + Math::round(r) + ',"reconnects":' + reconnects + '}')
+        logInfo("BLE", "Датчик недоступний (обрив/сканування вимкнено), reconnects=" + reconnects)
+    } else {
+        Pub_BleLink.sendCommand("connected")
+        Pub_BleState.sendCommand('{"state":"connected","rssi":' + Math::round(r) + ',"reconnects":' + reconnects + '}')
+
+        // Батарея: повільний розряд ~1 % на 4 тіки (≈100 с); нижче 5 % - «заміна» до 100 %
+        var double bat = (Sim_BleBattery.state as Number).doubleValue
+        if (Math::random < 0.25) bat = bat - 1.0
+        if (bat < 5.0) {
+            bat = 100.0
+            logInfo("BLE", "Батарею замінено (симуляція), заряд 100 %")
+        }
+        Sim_BleBattery.postUpdate(bat)
+        val int batI = Math::round(bat).intValue
+        if (batI < 20) logWarn("BLE", "Низький заряд датчика: " + batI + " %")
+
+        // GATT 181A/2A6E (T, 0.01 °C), 181A/2A6F (H, 0.01 %), 180F/2A19 (батарея, %)
+        val double t = (Sim_Temperature.state as Number).doubleValue + (Math::random - 0.5) * 0.2
+        val double h = (Sim_Humidity.state as Number).doubleValue + 0.8 + (Math::random - 0.5) * 1.5
+        val int tRaw = Math::round(t * 100.0).intValue
+        val int hRaw = Math::round(h * 100.0).intValue
+        val double tVal = tRaw / 100.0
+        val double hVal = hRaw / 100.0
+        Pub_BleGattTemp.sendCommand('{"service":"181A","characteristic":"2A6E","raw":"' + toLeHex.apply(tRaw) + '","value":' + tVal + '}')
+        Pub_BleGattHum.sendCommand('{"service":"181A","characteristic":"2A6F","raw":"' + toLeHex.apply(hRaw) + '","value":' + hVal + '}')
+        Pub_BleGattBat.sendCommand('{"service":"180F","characteristic":"2A19","raw":"' + String::format("%02X", batI) + '","value":' + batI + '}')
+        logInfo("BLE", "GATT оновлено: T=" + tVal + " H=" + hVal + " Bat=" + batI + " % RSSI=" + Math::round(r) + " dBm")
+    }
+
+    // iBeacon: UUID/Major/Minor/TxPower + оцінка відстані за моделлю загасання (n = 2)
+    if (scanOn) {
+        val int tx = -59
+        val int brI = Math::round(br).intValue
+        val double dist = Math::round(Math::pow(10.0, (tx - brI) / 20.0) * 100.0) / 100.0
+        Pub_BleBeaconAdv.sendCommand('{"uuid":"' + BEACON_UUID + '","major":4001,"minor":17,"txPower":' + tx + ',"rssi":' + brI + ',"distance_m":' + dist + '}')
+        logInfo("BLE", "Beacon: major=4001 minor=17 RSSI=" + brI + " dBm, відстань≈" + dist + " м")
+    }
+end
+
+rule "BLE: команда сканування адаптера"
+when
+    Item Ble_AdapterScan received command
+then
+    logInfo("BLE", "Команда сканування: " + receivedCommand)
+    Pub_BleScanState.sendCommand(receivedCommand.toString)
+end
+
+rule "BLE: мітка останнього оновлення"
+when
+    Item Ble_Temperature received update
+then
+    Ble_LastSeen.postUpdate(new DateTimeType())
+    An_BleCount.postUpdate(((if (An_BleCount.state instanceof Number) (An_BleCount.state as Number).intValue else 0) + 1))
+end

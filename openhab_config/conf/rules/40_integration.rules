@@ -1,0 +1,102 @@
+// 40_integration.rules - аналітика між протоколами: середні, розбіжності, активність, продуктивність.
+
+// Допустима «свіжість» даних: MQTT 30 с, BLE 25 с, HTTP 60 с -> поріг = 2.5 періоди
+val long MQTT_MAX_AGE_S = 75
+val long BLE_MAX_AGE_S = 65
+val long HTTP_MAX_AGE_S = 150
+val double DEVIATION_LIMIT = 1.0   // °C: поріг тривоги розбіжності
+
+val ageSeconds = [ org.openhab.core.types.State st |
+    if (!(st instanceof DateTimeType)) {
+        -1L
+    } else {
+        java.time.Duration::between((st as DateTimeType).getInstant, java.time.Instant::now).getSeconds
+    }
+]
+
+rule "Аналітика: середні, відхилення, активність (кожні 30 с)"
+when
+    Time cron "15/30 * * * * ?"
+then
+    val long aM = ageSeconds.apply(Mqtt_LastSeen.state)
+    val long aH = ageSeconds.apply(Http_LastSeen.state)
+    val long aB = ageSeconds.apply(Ble_LastSeen.state)
+    val boolean mqttActive = aM >= 0 && aM <= MQTT_MAX_AGE_S
+    val boolean httpActive = aH >= 0 && aH <= HTTP_MAX_AGE_S
+    val boolean bleActive = aB >= 0 && aB <= BLE_MAX_AGE_S
+
+    // Активні протоколи
+    var String act = ""
+    var int cnt = 0
+    if (mqttActive) { act = act + "MQTT "; cnt = cnt + 1 }
+    if (httpActive) { act = act + "HTTP "; cnt = cnt + 1 }
+    if (bleActive) { act = act + "BLE "; cnt = cnt + 1 }
+    if (cnt == 0) act = "немає " else act = act.trim.replace(" ", "+") + " "
+    An_ActiveProtocols.postUpdate(act.trim)
+    An_ActiveCount.postUpdate(cnt)
+
+    // Температура: беремо лише живі джерела
+    var double sumT = 0.0
+    var double sumH = 0.0
+    var double sumP = 0.0
+    var int nP = 0
+    var int n = 0
+    var double tM = 0.0
+    var double tH = 0.0
+    var double tB = 0.0
+    var double minT = 1000.0
+    var double maxT = -1000.0
+    if (mqttActive && Mqtt_Temperature.state instanceof QuantityType) {
+        tM = (Mqtt_Temperature.state as QuantityType<Number>).doubleValue
+        sumT = sumT + tM; sumH = sumH + (Mqtt_Humidity.state as QuantityType<Number>).doubleValue
+        sumP = sumP + (Mqtt_Pressure.state as QuantityType<Number>).doubleValue; nP = nP + 1
+        minT = Math::min(minT, tM); maxT = Math::max(maxT, tM); n = n + 1
+    }
+    if (httpActive && Http_Temperature.state instanceof QuantityType) {
+        tH = (Http_Temperature.state as QuantityType<Number>).doubleValue
+        sumT = sumT + tH; sumH = sumH + (Http_Humidity.state as QuantityType<Number>).doubleValue
+        sumP = sumP + (Http_Pressure.state as QuantityType<Number>).doubleValue; nP = nP + 1
+        minT = Math::min(minT, tH); maxT = Math::max(maxT, tH); n = n + 1
+    }
+    if (bleActive && Ble_Temperature.state instanceof QuantityType) {
+        tB = (Ble_Temperature.state as QuantityType<Number>).doubleValue
+        sumT = sumT + tB; sumH = sumH + (Ble_Humidity.state as QuantityType<Number>).doubleValue
+        minT = Math::min(minT, tB); maxT = Math::max(maxT, tB); n = n + 1
+    }
+    if (n == 0) {
+        logWarn("Analytics", "Немає жодного активного джерела температури")
+        return;
+    }
+    val double avgT = sumT / n
+    val double avgH = sumH / n
+    An_AvgTemperature.postUpdate(Math::round(avgT * 100.0) / 100.0)
+    An_AvgHumidity.postUpdate(Math::round(avgH * 10.0) / 10.0)
+    if (nP > 0) An_AvgPressure.postUpdate(Math::round(sumP / nP * 10.0) / 10.0)
+    val double spread = maxT - minT
+    An_TempSpread.postUpdate(Math::round(spread * 100.0) / 100.0)
+
+    // Відхилення кожного протоколу від середнього
+    if (mqttActive) An_MqttDev.postUpdate(Math::round((tM - avgT) * 100.0) / 100.0)
+    if (httpActive) An_HttpDev.postUpdate(Math::round((tH - avgT) * 100.0) / 100.0)
+    if (bleActive) An_BleDev.postUpdate(Math::round((tB - avgT) * 100.0) / 100.0)
+    val boolean alarm = spread > DEVIATION_LIMIT
+    if (alarm && An_DeviationAlarm.state != ON) logWarn("Analytics", String::format("Розбіжність протоколів %.2f °C перевищує %.1f °C", spread, DEVIATION_LIMIT))
+    An_DeviationAlarm.postUpdate(if (alarm) ON else OFF)
+
+    // Середній RSSI (пристрої мають бути в діапазоні -70..-30)
+    var double sumR = 0.0
+    var int nR = 0
+    if (Mqtt_Rssi.state instanceof Number) { sumR = sumR + (Mqtt_Rssi.state as Number).doubleValue; nR = nR + 1 }
+    if (Ble_Rssi.state instanceof Number) { sumR = sumR + (Ble_Rssi.state as Number).doubleValue; nR = nR + 1 }
+    if (Beacon_Rssi.state instanceof Number) { sumR = sumR + (Beacon_Rssi.state as Number).doubleValue; nR = nR + 1 }
+    if (nR > 0) Signal_Avg.postUpdate(Math::round(sumR / nR * 10.0) / 10.0)
+
+    // Продуктивність: усього точок і швидкість за хвилину
+    val int total = (An_MqttCount.state as Number).intValue + (An_HttpCount.state as Number).intValue + (An_BleCount.state as Number).intValue
+    val int prev = (Sim_PrevPoints.state as Number).intValue
+    An_DataPoints.postUpdate(total)
+    An_Rate.postUpdate((total - prev) * 2.0)   // крок аналізу 30 с -> множник 2
+    Sim_PrevPoints.postUpdate(total)
+
+    logInfo("Analytics", String::format("avgT=%.2f spread=%.2f dev(M/H/B)=%s/%s/%s активні=%s точок=%d", avgT, spread, (if (mqttActive) String::format("%.2f", (tM - avgT)) else "-"), (if (httpActive) String::format("%.2f", (tH - avgT)) else "-"), (if (bleActive) String::format("%.2f", (tB - avgT)) else "-"), act.trim, total))
+end

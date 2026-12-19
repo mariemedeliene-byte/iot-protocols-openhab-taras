@@ -1,0 +1,91 @@
+// 20_emulator_http.rules - HTTP REST-емулятор. Відповіді /current, /status, /devices
+// записуються як JSON-файли в conf/html/api, а openHAB віддає їх як /static/api/*.json.
+// HTTP-клієнт (Thing http:url:api) опитує ці адреси з refresh=60 с.
+
+import java.nio.file.Files
+import java.nio.file.Paths
+
+rule "HTTP: оновлення /current і /status (щохвилини)"
+when
+    Time cron "0 * * * * ?"
+then
+    if (Sys_EmulationActive.state != ON || Sim_Temperature.state == NULL) return;
+    // робочий каталог процесу openHAB = userdata, тому шлях відносний до conf
+    val String API_DIR = "../conf/html/api/"
+
+    // Похибка постачальника API: власний зсув + (за командою) штучне відхилення + шум
+    val double bias = (Sim_HttpBias.state as Number).doubleValue
+    val double t = Math::round(((Sim_Temperature.state as Number).doubleValue + 0.25 + bias + (Math::random - 0.5) * 0.4) * 10.0) / 10.0
+    val double h = Math::round(((Sim_Humidity.state as Number).doubleValue - 1.5 + (Math::random - 0.5) * 2.0) * 10.0) / 10.0
+    val double p = Math::round(((Sim_Pressure.state as Number).doubleValue + 0.3 + (Math::random - 0.5) * 0.3) * 10.0) / 10.0
+    val double w = Math::round((Sim_Wind.state as Number).doubleValue * 10.0) / 10.0
+
+    // Симуляція часу відповіді та збоїв: 5 % хвилин сервіс «деградує» (затримка 400..900 мс)
+    val boolean degraded = Math::random < 0.05
+    val int respMs = if (degraded) 400 + Math::round(Math::random * 500).intValue else 20 + Math::round(Math::random * 90).intValue
+    val int reqs = (if (Sim_HttpRequests.state instanceof Number) (Sim_HttpRequests.state as Number).intValue else 0) + 1
+    var int errs = if (Sim_HttpErrors.state instanceof Number) (Sim_HttpErrors.state as Number).intValue else 0
+    if (degraded) errs = errs + 1
+    Sim_HttpRequests.postUpdate(reqs)
+    Sim_HttpErrors.postUpdate(errs)
+
+    val String quality = if (degraded) "estimated" else "measured"
+    val String current = '{"station":"pr3-http-ws01","ts":"' + now.toString + '","main":{"temperature":' + t + ',"humidity":' + h + ',"pressure":' + p + '},"wind":{"speed":' + w + ',"direction":' + (Math::round(Math::random * 359)) + '},"quality":"' + quality + '"}'
+    val long up = (now.toInstant.toEpochMilli - (Sim_BootMs.state as Number).longValue) / 1000
+    val String status = '{"status":"' + (if (degraded) "degraded" else "ok") + '","uptime_s":' + up + ',"requests_total":' + reqs + ',"errors_total":' + errs + ',"response_ms":' + respMs + ',"last_update":"' + now.toString + '"}'
+
+    Files::write(Paths::get(API_DIR + "current.json"), current.getBytes("UTF-8"))
+    Files::write(Paths::get(API_DIR + "status.json"), status.getBytes("UTF-8"))
+    Http_LastSeen.postUpdate(new DateTimeType())
+    logInfo("HTTP", "API оновлено: T=" + t + " H=" + h + " P=" + p + " Wind=" + w + " статус=" + (if (degraded) "degraded" else "ok") + " відповідь=" + respMs + " мс")
+
+    // Вимір реального GET власного ендпоінта: продуктивність API
+    val long m0 = now.toInstant.toEpochMilli
+    val String body = sendHttpGetRequest("http://127.0.0.1:8081/static/api/current.json", 3000)
+    val long m1 = now.toInstant.toEpochMilli
+    if (body === null) {
+        logWarn("HTTP", "GET /current: немає відповіді за 3 с")
+    } else {
+        Http_MeasuredMs.postUpdate(m1 - m0)
+        logInfo("HTTP", "GET /current: " + (m1 - m0) + " мс, " + body.length + " байт")
+    }
+end
+
+rule "HTTP: оновлення /devices (кожні 2 хвилини)"
+when
+    Time cron "0 */2 * * * ?"
+then
+    if (Sys_EmulationActive.state != ON) return;
+    val String API_DIR = "../conf/html/api/"
+    val int total = 8 + Math::round(Math::random * 4).intValue
+    val int online = total - Math::round(Math::random * 2).intValue
+    val int sensors = Math::round(total * 0.5).intValue
+    val int gateways = 1
+    val int actuators = total - sensors - gateways
+    val String json = '{"total":' + total + ',"online":' + online + ',"offline":' + (total - online) + ',"types":{"sensors":' + sensors + ',"actuators":' + actuators + ',"gateways":' + gateways + '},"protocols":{"mqtt":' + Math::round(total * 0.4).intValue + ',"http":' + Math::round(total * 0.3).intValue + ',"ble":' + (total - Math::round(total * 0.4).intValue - Math::round(total * 0.3).intValue) + '}}'
+    Files::write(Paths::get(API_DIR + "devices.json"), json.getBytes("UTF-8"))
+    logInfo("HTTP", "Реєстр пристроїв оновлено: усього " + total + ", online " + online)
+end
+
+rule "HTTP: початкові файли API при старті"
+when
+    System started
+then
+    Sim_BootMs.postUpdate(now.toInstant.toEpochMilli)
+    createTimer(now.plusSeconds(20), [|
+        val String API_DIR = "../conf/html/api/"
+        Files::createDirectories(Paths::get(API_DIR))
+        if (!Files::exists(Paths::get(API_DIR + "devices.json"))) {
+            Files::write(Paths::get(API_DIR + "devices.json"), '{"total":9,"online":9,"offline":0,"types":{"sensors":5,"actuators":3,"gateways":1},"protocols":{"mqtt":4,"http":3,"ble":2}}'.getBytes("UTF-8"))
+        }
+        logInfo("HTTP", "Каталог API готовий: " + API_DIR)
+    ])
+end
+
+rule "HTTP: лічильник оновлень і мітка часу"
+when
+    Item Http_Temperature received update
+then
+    Http_LastSeen.postUpdate(new DateTimeType())
+    An_HttpCount.postUpdate(((if (An_HttpCount.state instanceof Number) (An_HttpCount.state as Number).intValue else 0) + 1))
+end

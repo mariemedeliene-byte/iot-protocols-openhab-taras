@@ -1,0 +1,86 @@
+// 00_core_model.rules - модель погоди, з якої живляться всі три емулятори.
+// Крок 5 с. Істинні значення зберігаються в Sim_* (Items без каналів), кожен протокол
+// додає свій шум і похибку, тому розбіжності між протоколами реальні, а не нульові.
+// Тренди: нахил зміни температури й тиску міняється випадково раз на 10 хв; щоб тренд було видно
+// за хвилини тесту, модель біжить у SPEED разів швидше за реальний час.
+
+val double SPEED = 6.0
+
+rule "Core: ініціалізація моделі"
+when
+    System started
+then
+    if (Sys_EmulationActive.state == NULL) Sys_EmulationActive.postUpdate(ON)
+    if (Mqtt_AutoMode.state == NULL) Mqtt_AutoMode.postUpdate(ON)
+    if (Sim_Temperature.state == NULL) Sim_Temperature.postUpdate(16.0)
+    if (Sim_Humidity.state == NULL) Sim_Humidity.postUpdate(62.0)
+    if (Sim_Pressure.state == NULL) Sim_Pressure.postUpdate(1013.0)
+    if (Sim_Wind.state == NULL) Sim_Wind.postUpdate(3.5)
+    if (Sim_TempDrift.state == NULL) Sim_TempDrift.postUpdate(0.0)
+    if (Sim_TempSlope.state == NULL) Sim_TempSlope.postUpdate(0.6)
+    if (Sim_PressSlope.state == NULL) Sim_PressSlope.postUpdate(-0.4)
+    if (Sim_HttpBias.state == NULL) Sim_HttpBias.postUpdate(0.0)
+    if (Sim_MqttRssi.state == NULL) Sim_MqttRssi.postUpdate(-48)
+    if (Sim_BleRssi.state == NULL) Sim_BleRssi.postUpdate(-55)
+    if (Sim_BeaconRssi.state == NULL) Sim_BeaconRssi.postUpdate(-60)
+    if (Sim_BleBattery.state == NULL) Sim_BleBattery.postUpdate(100)
+    if (Sim_HttpRequests.state == NULL) Sim_HttpRequests.postUpdate(0)
+    if (Sim_HttpErrors.state == NULL) Sim_HttpErrors.postUpdate(0)
+    if (Sim_BleDropTicks.state == NULL) Sim_BleDropTicks.postUpdate(0)
+    if (Sim_BleReconnects.state == NULL) Sim_BleReconnects.postUpdate(0)
+    if (Sim_BleLastTick.state == NULL) Sim_BleLastTick.postUpdate(0)
+    if (Sim_PrevPoints.state == NULL) Sim_PrevPoints.postUpdate(0)
+    if (An_MqttCount.state == NULL) An_MqttCount.postUpdate(0)
+    if (An_HttpCount.state == NULL) An_HttpCount.postUpdate(0)
+    if (An_BleCount.state == NULL) An_BleCount.postUpdate(0)
+    logInfo("Core", "Модель ініціалізовано, SPEED=" + SPEED)
+    // початкові (retained) стани пристроїв, щоб вони не лишались NULL до першої команди
+    createTimer(now.plusSeconds(20), [|
+        if (Mqtt_FanPower.state == NULL) Pub_FanPower.sendCommand("OFF")
+        if (Mqtt_FanSpeed.state == NULL) Pub_FanSpeed.sendCommand("0")
+        if (Mqtt_FanMode.state == NULL) Pub_FanMode.sendCommand("AUTO")
+        if (Ble_AdapterScan.state == NULL) Pub_BleScanState.sendCommand("ON")
+    ])
+end
+
+rule "Core: крок моделі погоди"
+when
+    Time cron "0/5 * * * * ?"
+then
+    if (Sys_EmulationActive.state != ON || Sim_Temperature.state == NULL) return;
+
+    // 1. Тренди: кожні 10 хвилин (на початку хвилини) випадково міняємо нахили
+    if (now.getMinute % 10 == 0 && now.getSecond < 5) {
+        val double ts = (Math::random - 0.5) * 2.0 * 1.2   // -1.2 .. +1.2 °C/год
+        val double ps = (Math::random - 0.5) * 2.0 * 1.0   // -1.0 .. +1.0 hPa/год
+        Sim_TempSlope.postUpdate(ts)
+        Sim_PressSlope.postUpdate(ps)
+        logInfo("Core", String::format("Нові тренди: температура %.2f °C/год, тиск %.2f hPa/год", ts, ps))
+    }
+
+    // 2. Добовий цикл + повільний дрейф за поточним нахилом
+    val double hour = now.getHour + now.getMinute / 60.0
+    val double diurnal = 15.0 + 5.0 * Math::sin((hour - 9.0) * Math::PI / 12.0)
+    var double drift = (Sim_TempDrift.state as Number).doubleValue
+    val double slope = (Sim_TempSlope.state as Number).doubleValue
+    drift = drift + slope * SPEED * 5.0 / 3600.0 + (Math::random - 0.5) * 0.04 - drift * 0.002
+    drift = Math::max(-4.0, Math::min(4.0, drift))
+    Sim_TempDrift.postUpdate(drift)
+    val double temp = diurnal + drift
+    Sim_Temperature.postUpdate(temp)
+
+    // 3. Вологість зворотно залежить від температури
+    val double hum = Math::max(25.0, Math::min(95.0, 90.0 - (temp - 8.0) * 2.2 + (Math::random - 0.5) * 1.0))
+    Sim_Humidity.postUpdate(hum)
+
+    // 4. Тиск: нахил тренду, діапазон 985..1035 hPa
+    var double pr = (Sim_Pressure.state as Number).doubleValue
+    pr = pr + (Sim_PressSlope.state as Number).doubleValue * SPEED * 5.0 / 3600.0 + (Math::random - 0.5) * 0.03
+    pr = Math::max(985.0, Math::min(1035.0, pr))
+    Sim_Pressure.postUpdate(pr)
+
+    // 5. Вітер: випадкове блукання 0.3 .. 14 м/с
+    var double w = (Sim_Wind.state as Number).doubleValue
+    w = Math::max(0.3, Math::min(14.0, w + (Math::random - 0.5) * 0.8))
+    Sim_Wind.postUpdate(w)
+end

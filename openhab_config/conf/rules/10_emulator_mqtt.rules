@@ -1,0 +1,125 @@
+// 10_emulator_mqtt.rules - MQTT-емулятор: публікація погоди, RSSI, керування пристроями.
+// Публікує клієнт "station" (mqtt:broker:station) - окремий від клієнта моніторингу.
+
+rule "MQTT: публікація погодних даних (кожні 30 с)"
+when
+    Time cron "0/30 * * * * ?"
+then
+    if (Sys_EmulationActive.state != ON || Sim_Temperature.state == NULL) return;
+
+    // Сенсорний шум: ±0.15 °C, ±1.0 %, ±0.2 hPa
+    val double t = Math::round(((Sim_Temperature.state as Number).doubleValue + (Math::random - 0.5) * 0.3) * 10.0) / 10.0
+    val double h = Math::round(((Sim_Humidity.state as Number).doubleValue + (Math::random - 0.5) * 2.0) * 10.0) / 10.0
+    val double p = Math::round(((Sim_Pressure.state as Number).doubleValue + (Math::random - 0.5) * 0.4) * 10.0) / 10.0
+
+    // RSSI: блукання, жорстко в діапазоні -70..-30 dBm; рідкі провали до -65..-70
+    var double r = (Sim_MqttRssi.state as Number).doubleValue + (-50.0 - (Sim_MqttRssi.state as Number).doubleValue) * 0.2 + (Math::random - 0.5) * 8.0
+    if (Math::random < 0.05) r = -65.0 - Math::random * 5.0
+    r = Math::max(-70.0, Math::min(-30.0, r))
+    Sim_MqttRssi.postUpdate(r)
+
+    val int seq = if (Mqtt_Seq.state instanceof Number) (Mqtt_Seq.state as Number).intValue + 1 else 1
+    val String trend = if ((Sim_PressSlope.state as Number).doubleValue > 0.15) "rising" else if ((Sim_PressSlope.state as Number).doubleValue < -0.15) "falling" else "steady"
+
+    val String json = '{"station":"pr3-mqtt-ws01","seq":' + seq + ',"ts":"' + now.toString + '","temperature":' + t + ',"humidity":' + h + ',"pressure":' + p + ',"rssi":' + Math::round(r) + ',"trend":"' + trend + '"}'
+    Pub_Weather.sendCommand(json)
+    logInfo("MQTT", "Опубліковано: T=" + t + " H=" + h + " P=" + p + " RSSI=" + Math::round(r) + " seq=" + seq)
+end
+
+// Емульований пристрій підтверджує команду: публікує новий стан на /state (retained)
+rule "MQTT: пристрій обробляє команду лампи (живлення)"
+when
+    Item Mqtt_LampPower received command
+then
+    logInfo("MQTT", "Лампа, команда живлення: " + receivedCommand)
+    Pub_LampPower.sendCommand(receivedCommand.toString)
+end
+
+rule "MQTT: пристрій обробляє команду лампи (яскравість)"
+when
+    Item Mqtt_LampBrightness received command
+then
+    if (receivedCommand instanceof PercentType) {
+        val v = (receivedCommand as PercentType).intValue
+        logInfo("MQTT", "Лампа, команда яскравості: " + v)
+        Pub_LampBrightness.sendCommand(v.toString)
+        // ненульова яскравість вмикає живлення, нуль вимикає
+        Pub_LampPower.sendCommand(if (v > 0) "ON" else "OFF")
+    } else if (receivedCommand == ON || receivedCommand == OFF) {
+        Pub_LampPower.sendCommand(receivedCommand.toString)
+    }
+end
+
+rule "MQTT: пристрій обробляє команду вентилятора (живлення)"
+when
+    Item Mqtt_FanPower received command
+then
+    logInfo("MQTT", "Вентилятор, команда живлення: " + receivedCommand)
+    Pub_FanPower.sendCommand(receivedCommand.toString)
+    if (receivedCommand == OFF) Pub_FanSpeed.sendCommand("0")
+end
+
+rule "MQTT: пристрій обробляє команду вентилятора (швидкість)"
+when
+    Item Mqtt_FanSpeed received command
+then
+    if (receivedCommand instanceof PercentType) {
+        val v = (receivedCommand as PercentType).intValue
+        logInfo("MQTT", "Вентилятор, команда швидкості: " + v)
+        Pub_FanSpeed.sendCommand(v.toString)
+        Pub_FanPower.sendCommand(if (v > 0) "ON" else "OFF")
+    }
+end
+
+rule "MQTT: пристрій обробляє команду вентилятора (режим)"
+when
+    Item Mqtt_FanMode received command
+then
+    val m = receivedCommand.toString.toUpperCase
+    if (m == "AUTO" || m == "MANUAL") {
+        Pub_FanMode.sendCommand(m)
+        logInfo("MQTT", "Вентилятор, режим: " + m)
+    } else {
+        logWarn("MQTT", "Невідомий режим вентилятора: " + m)
+    }
+end
+
+// Автоматичне керування: вентилятор за температурою (гістерезис 1 °C), лампа за часом доби
+rule "MQTT: автоматичне керування пристроями"
+when
+    Time cron "5/30 * * * * ?"
+then
+    if (Mqtt_AutoMode.state != ON || Mqtt_Temperature.state == NULL) return;
+    val double t = (Mqtt_Temperature.state as QuantityType<Number>).doubleValue
+    val boolean fanOn = Mqtt_FanPower.state == ON
+
+    if (t >= 19.0) {
+        val int speed = Math::min(100, Math::max(20, Math::round((t - 19.0) * 20.0 + 20.0).intValue))
+        if (!fanOn || !(Mqtt_FanSpeed.state instanceof PercentType) || Math::abs((Mqtt_FanSpeed.state as PercentType).intValue - speed) >= 10) {
+            logInfo("Auto", "T=" + t + " °C: вентилятор ON, швидкість " + speed + " %")
+            Mqtt_FanSpeed.sendCommand(new PercentType(speed))
+        }
+    } else if (t < 18.0 && fanOn) {
+        logInfo("Auto", "T=" + t + " °C: вентилятор OFF")
+        Mqtt_FanPower.sendCommand(OFF)
+    }
+
+    val int hour = now.getHour
+    val boolean dark = hour < 7 || hour >= 18
+    val boolean lampOn = Mqtt_LampPower.state == ON
+    if (dark && !lampOn) {
+        logInfo("Auto", "Темна пора доби: лампа ON, яскравість 60 %")
+        Mqtt_LampBrightness.sendCommand(new PercentType(60))
+    } else if (!dark && lampOn) {
+        logInfo("Auto", "Світла пора доби: лампа OFF")
+        Mqtt_LampPower.sendCommand(OFF)
+    }
+end
+
+rule "MQTT: мітка останнього оновлення"
+when
+    Item Mqtt_Temperature received update
+then
+    Mqtt_LastSeen.postUpdate(new DateTimeType())
+    An_MqttCount.postUpdate(((if (An_MqttCount.state instanceof Number) (An_MqttCount.state as Number).intValue else 0) + 1))
+end

@@ -1,0 +1,80 @@
+// 50_system.rules - системні команди та самотест.
+
+rule "Система: обробка команд"
+when
+    Item Sys_Command received command
+then
+    val String cmd = receivedCommand.toString.toUpperCase
+    logInfo("System", "Команда: " + cmd)
+    switch (cmd) {
+        case "RESTART_ALL": {
+            Sys_EmulationActive.postUpdate(OFF)
+            createTimer(now.plusSeconds(3), [|
+                Sys_EmulationActive.postUpdate(ON)
+                logInfo("System", "Емуляцію перезапущено")
+            ])
+        }
+        case "TEST_ALL": {
+            Sys_Test.sendCommand("RUN")
+        }
+        case "INJECT_DEVIATION": {
+            Sim_HttpBias.postUpdate(2.5)
+            logWarn("System", "HTTP-датчик навмисно зсунуто на +2.5 °C")
+        }
+        case "CLEAR_DEVIATION": {
+            Sim_HttpBias.postUpdate(0.0)
+            logInfo("System", "Зсув HTTP-датчика знято")
+        }
+        case "HEAT_WAVE": {
+            Sim_TempDrift.postUpdate(4.0)
+            Sim_TempSlope.postUpdate(0.0)
+            logWarn("System", "Модель: різке потепління (дрейф +4 °C)")
+        }
+        case "COOL_DOWN": {
+            Sim_TempDrift.postUpdate(-3.0)
+            Sim_TempSlope.postUpdate(0.0)
+            logWarn("System", "Модель: різке похолодання (дрейф -3 °C)")
+        }
+        case "BLE_DROP": {
+            Sim_BleDropTicks.postUpdate(2)
+            logWarn("System", "Примусовий обрив BLE на 2 тіки")
+        }
+        case "EXPORT_DATA": {
+            val String rep = "Звіт " + now.toString + "\n" +
+                "MQTT: T=" + Mqtt_Temperature.state + " H=" + Mqtt_Humidity.state + " P=" + Mqtt_Pressure.state + " RSSI=" + Mqtt_Rssi.state + "\n" +
+                "HTTP: T=" + Http_Temperature.state + " H=" + Http_Humidity.state + " Wind=" + Http_Wind.state + " пристроїв=" + Http_DevicesTotal.state + "\n" +
+                "BLE: T=" + Ble_Temperature.state + " H=" + Ble_Humidity.state + " Bat=" + Ble_Battery.state + " RSSI=" + Ble_Rssi.state + "\n" +
+                "Аналітика: avgT=" + An_AvgTemperature.state + " spread=" + An_TempSpread.state + " активні=" + An_ActiveProtocols.state + " точок=" + An_DataPoints.state
+            Sys_Report.postUpdate(rep)
+            logInfo("System", "Звіт сформовано:\n" + rep)
+        }
+        default: {
+            logWarn("System", "Невідома команда: " + cmd)
+        }
+    }
+end
+
+// Самотест: перевіряє наявність і діапазони значень кожного протоколу та інтеграції
+rule "Система: самотест протоколів"
+when
+    Item Sys_Test received command RUN
+then
+    logInfo("SelfTest", "=== Початок самотесту ===")
+    val inRange = [ org.openhab.core.types.State st, double lo, double hi |
+        if (st instanceof Number) {
+            val double v = (st as Number).doubleValue
+            v >= lo && v <= hi
+        } else false
+    ]
+    val boolean mqttOk = inRange.apply(Mqtt_Temperature.state, -40.0, 60.0) && inRange.apply(Mqtt_Humidity.state, 0.0, 100.0) && inRange.apply(Mqtt_Pressure.state, 900.0, 1100.0) && inRange.apply(Mqtt_Rssi.state, -70.0, -30.0)
+    val boolean httpOk = inRange.apply(Http_Temperature.state, -40.0, 60.0) && inRange.apply(Http_Humidity.state, 0.0, 100.0) && inRange.apply(Http_DevicesTotal.state, 1.0, 100.0)
+    val boolean bleOk = inRange.apply(Ble_Temperature.state, -40.0, 60.0) && inRange.apply(Ble_Battery.state, 0.0, 100.0) && inRange.apply(Ble_Rssi.state, -70.0, -30.0) && inRange.apply(Beacon_Rssi.state, -70.0, -30.0)
+    val boolean intOk = inRange.apply(An_AvgTemperature.state, -40.0, 60.0) && An_ActiveProtocols.state.toString.length > 0
+    logInfo("SelfTest", "MQTT: " + (if (mqttOk) "PASS" else "FAIL"))
+    logInfo("SelfTest", "HTTP: " + (if (httpOk) "PASS" else "FAIL"))
+    logInfo("SelfTest", "BLE: " + (if (bleOk) "PASS" else "FAIL"))
+    logInfo("SelfTest", "Інтеграція: " + (if (intOk) "PASS" else "FAIL"))
+    val String res = if (mqttOk && httpOk && bleOk && intOk) "ALL_PASSED" else "SOME_FAILED"
+    Sys_Test.postUpdate(res)
+    logInfo("SelfTest", "=== Самотест завершено: " + res + " ===")
+end
