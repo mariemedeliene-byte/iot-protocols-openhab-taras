@@ -1,0 +1,50 @@
+sitemap pr3 label="Мультипротокольна метеостанція (openHAB)" {
+    Frame label="Погода: порівняння протоколів" {
+        Text item=Mqtt_Temperature
+        Text item=Http_Temperature
+        Text item=Ble_Temperature
+        Text item=An_AvgTemperature
+        Text item=An_TempSpread
+        Switch item=An_DeviationAlarm
+        Chart item=gTemperature period=h refresh=60000 service="rrd4j" label="Температура, 1 година"
+    }
+    Frame label="Вологість і тиск" {
+        Text item=Mqtt_Humidity
+        Text item=Http_Humidity
+        Text item=Ble_Humidity
+        Text item=Mqtt_Pressure
+        Text item=Http_Pressure
+        Chart item=gPressure period=h refresh=60000 service="rrd4j" label="Тиск, 1 година"
+    }
+    Frame label="Сигнал і батарея" {
+        Text item=Mqtt_Rssi
+        Text item=Ble_Rssi
+        Text item=Beacon_Rssi
+        Text item=Ble_Battery
+        Text item=Ble_Connection
+        Chart item=gSignal period=h refresh=60000 service="rrd4j" label="RSSI, 1 година"
+    }
+    Frame label="Розумні пристрої" {
+        Switch item=Mqtt_AutoMode
+        Switch item=Mqtt_LampPower
+        Slider item=Mqtt_LampBrightness
+        Switch item=Mqtt_FanPower
+        Slider item=Mqtt_FanSpeed
+    }
+    Frame label="HTTP API та BLE" {
+        Text item=Http_ApiStatus
+        Text item=Http_DevicesTotal
+        Text item=Http_DevicesOnline
+        Text item=Http_MeasuredMs
+        Text item=Ble_Discovered
+        Text item=Beacon_Uuid
+        Text item=Beacon_Distance
+    }
+    Frame label="Аналітика" {
+        Text item=An_ActiveProtocols
+        Text item=An_DataPoints
+        Text item=An_Rate
+        Text item=Sys_Test
+        Selection item=Sys_Command mappings=[RESTART_ALL="Перезапуск емуляції", TEST_ALL="Самотест", EXPORT_DATA="Звіт", INJECT_DEVIATION="Вкинути відхилення", CLEAR_DEVIATION="Зняти відхилення", BLE_DROP="Обрив BLE", HEAT_WAVE="Потепління", COOL_DOWN="Похолодання"]
+    }
+}

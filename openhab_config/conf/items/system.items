@@ -1,0 +1,71 @@
+// system.items - сигнал, батарея, стан системи, аналітика, службові змінні моделі.
+
+Group gSignal "Якість сигналу (RSSI, dBm)" <qualityofservice>
+Group gBattery "Живлення" <battery>
+Group gSystem "Стан системи" <settings>
+Group gAnalytics "Аналітика протоколів" <chart>
+Group gSim "Внутрішні змінні моделі (не пристрої)"
+
+// ---------- Сигнал ----------
+Number Mqtt_Rssi "MQTT RSSI [%d dBm]" <qualityofservice> (gSignal) { channel="mqtt:topic:monitor:weather:rssi" }
+Number Ble_Rssi "BLE RSSI датчика [%d dBm]" <qualityofservice> (gSignal) { channel="mqtt:topic:bleadapter:sensor:rssi" }
+Number Beacon_Rssi "Beacon RSSI [%d dBm]" <qualityofservice> (gSignal) { channel="mqtt:topic:bleadapter:beacon:rssi" }
+Number Signal_Avg "Середній RSSI [%.1f dBm]" <qualityofservice> (gAnalytics)
+
+// ---------- Батарея та стан з'єднання BLE ----------
+Number:Dimensionless Ble_Battery "BLE батарея [%d %unit%]" <battery> (gBattery) ["Measurement"] { channel="mqtt:topic:bleadapter:sensor:battery", unit="%" }
+String Ble_Connection "BLE з'єднання [MAP(ble_conn.map):%s]" <network> (gSystem) { channel="mqtt:topic:bleadapter:sensor:connection" }
+Number Ble_Reconnects "BLE перепідключень [%d]" <network> (gSystem) { channel="mqtt:topic:bleadapter:sensor:reconnects" }
+
+// ---------- HTTP API: стан ----------
+String Http_ApiStatus "HTTP API [MAP(api_status.map):%s]" <network> (gSystem) { channel="http:url:api:apiStatus" }
+Number Http_Uptime "HTTP аптайм API [%d с]" <time> (gSystem) { channel="http:url:api:uptime" }
+Number Http_ResponseMs "HTTP час відповіді (за JSON) [%d мс]" <time> (gAnalytics) { channel="http:url:api:responseMs" }
+Number Http_Requests "HTTP запитів усього [%d]" <network> (gSystem) { channel="http:url:api:requests" }
+Number Http_Errors "HTTP помилок усього [%d]" <network> (gSystem) { channel="http:url:api:errors" }
+Number Http_MeasuredMs "HTTP виміряна затримка GET [%d мс]" <time> (gAnalytics)
+String Http_FaultStatus "HTTP fault.json [%s]" <none> (gSystem) { channel="http:url:fault:faultStatus" }
+
+// ---------- Аналітика ----------
+Number An_AvgTemperature "Середня температура [%.2f °C]" <temperature> (gAnalytics)
+Number An_AvgHumidity "Середня вологість [%.1f %%]" <humidity> (gAnalytics)
+Number An_AvgPressure "Середній тиск [%.1f hPa]" <pressure> (gAnalytics)
+Number An_TempSpread "Розкид температур [%.2f °C]" <temperature> (gAnalytics)
+Number An_MqttDev "Відхилення MQTT [%.2f °C]" <temperature> (gAnalytics)
+Number An_HttpDev "Відхилення HTTP [%.2f °C]" <temperature> (gAnalytics)
+Number An_BleDev "Відхилення BLE [%.2f °C]" <temperature> (gAnalytics)
+Switch An_DeviationAlarm "Тривога: розбіжність протоколів" <alarm> (gAnalytics)
+String An_ActiveProtocols "Активні протоколи [%s]" <network> (gAnalytics)
+Number An_ActiveCount "Кількість активних протоколів [%d]" <network> (gAnalytics)
+Number An_DataPoints "Усього точок даних [%d]" <chart> (gAnalytics)
+Number An_MqttCount "MQTT оновлень [%d]" <chart> (gAnalytics)
+Number An_HttpCount "HTTP оновлень [%d]" <chart> (gAnalytics)
+Number An_BleCount "BLE оновлень [%d]" <chart> (gAnalytics)
+Number An_Rate "Швидкість даних [%.1f точок/хв]" <chart> (gAnalytics)
+
+// ---------- Керування системою ----------
+Switch Sys_EmulationActive "Емуляція активна" <switch> (gSystem)
+String Sys_Command "Системна команда" <settings> (gSystem)
+String Sys_Test "Результат самотесту [%s]" <settings> (gSystem)
+String Sys_Report "Звіт" <text> (gSystem)
+
+// ---------- Модель погоди (істинні значення, з яких кожен емулятор бере свої виміри) ----------
+Number Sim_Temperature "Модель: температура [%.2f]" (gSim)
+Number Sim_Humidity "Модель: вологість [%.2f]" (gSim)
+Number Sim_Pressure "Модель: тиск [%.2f]" (gSim)
+Number Sim_Wind "Модель: вітер [%.2f]" (gSim)
+Number Sim_TempDrift "Модель: дрейф температури [%.3f]" (gSim)
+Number Sim_TempSlope "Модель: нахил тренду температури [%.2f °C/год]" (gSim)
+Number Sim_PressSlope "Модель: нахил тренду тиску [%.2f hPa/год]" (gSim)
+Number Sim_HttpBias "Модель: зсув HTTP-датчика [%.2f]" (gSim)
+Number Sim_MqttRssi "Модель: RSSI MQTT" (gSim)
+Number Sim_BleRssi "Модель: RSSI BLE" (gSim)
+Number Sim_BeaconRssi "Модель: RSSI beacon" (gSim)
+Number Sim_BleBattery "Модель: заряд BLE-датчика" (gSim)
+Number Sim_HttpRequests "Модель: лічильник HTTP-запитів" (gSim)
+Number Sim_HttpErrors "Модель: лічильник HTTP-помилок" (gSim)
+Number Sim_BleDropTicks "Модель: тіків до відновлення BLE" (gSim)
+Number Sim_BleReconnects "Модель: лічильник перепідключень BLE" (gSim)
+Number Sim_BleLastTick "Модель: мітка останнього BLE-тіка, мс" (gSim)
+Number Sim_PrevPoints "Модель: попередній лічильник точок" (gSim)
+Number Sim_BootMs "Модель: мітка старту емуляції, мс" (gSim)

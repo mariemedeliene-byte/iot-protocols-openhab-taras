@@ -1,0 +1,9 @@
+Strategies {
+    everyMinute : "0 * * * * ?"
+}
+
+Items {
+    // усі погодні та сигнальні точки, а також аналітика: зміни + мінутний зріз
+    gWeather*, gSignal*, gAnalytics* : strategy = everyChange, everyMinute, restoreOnStartup
+    gBattery* : strategy = everyChange, everyMinute, restoreOnStartup
+}

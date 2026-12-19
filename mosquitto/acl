@@ -1,0 +1,12 @@
+# oh_pr3 - клієнт моніторингу openHAB: читає і пише в своє піддерево
+user oh_pr3
+topic readwrite alk43/pr3/#
+
+# station - емулятор станції: лише публікує
+user station
+topic write alk43/pr3/#
+
+# tester - тести: читання та запис для перевірок (QoS, retain, LWT)
+user tester
+topic readwrite alk43/pr3/#
+topic readwrite alk43/pr3test/#

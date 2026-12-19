@@ -1,0 +1,33 @@
+// weather.items - погодні датчики трьох протоколів.
+// Схема імен: <Протокол>_<Величина>; групи gWeather* збирають однакові величини для аналітики.
+
+Group gWeather "Погодні датчики (усі протоколи)" <climate>
+Group:Number:AVG gTemperature "Температура, усі протоколи" <temperature> (gWeather)
+Group:Number:AVG gHumidity "Вологість, усі протоколи" <humidity> (gWeather)
+Group:Number:AVG gPressure "Тиск, усі протоколи" <pressure> (gWeather)
+
+// ---------- MQTT ----------
+Number:Temperature Mqtt_Temperature "MQTT температура [%.1f %unit%]" <temperature> (gTemperature) ["Measurement","Temperature"] { channel="mqtt:topic:monitor:weather:temperature", unit="°C", stateDescription=""[pattern="%.1f %unit%", readOnly="true"] }
+Number:Dimensionless Mqtt_Humidity "MQTT вологість [%.0f %unit%]" <humidity> (gHumidity) ["Measurement","Humidity"] { channel="mqtt:topic:monitor:weather:humidity", unit="%", stateDescription=""[pattern="%.0f %unit%", readOnly="true"] }
+Number:Pressure Mqtt_Pressure "MQTT тиск [%.1f %unit%]" <pressure> (gPressure) ["Measurement","Pressure"] { channel="mqtt:topic:monitor:weather:pressure", unit="hPa", stateDescription=""[pattern="%.1f %unit%", readOnly="true"] }
+String Mqtt_Trend "MQTT тренд тиску [%s]" <line> (gWeather) { channel="mqtt:topic:monitor:weather:trend" }
+Number Mqtt_Seq "MQTT номер повідомлення [%d]" <none> (gWeather) { channel="mqtt:topic:monitor:weather:seq" }
+String Mqtt_Json "MQTT JSON" <text> { channel="mqtt:topic:monitor:weather:json" }
+String Mqtt_StationStatus "Станція MQTT (LWT) [%s]" <network> (gSystem) { channel="mqtt:topic:monitor:weather:stationStatus" }
+DateTime Mqtt_LastSeen "MQTT останнє оновлення [%1$td.%1$tm %1$tH:%1$tM:%1$tS]" <time> (gSystem)
+
+// ---------- HTTP ----------
+Number:Temperature Http_Temperature "HTTP температура [%.1f %unit%]" <temperature> (gTemperature) ["Measurement","Temperature"] { channel="http:url:api:temperature", unit="°C", stateDescription=""[pattern="%.1f %unit%", readOnly="true"] }
+Number:Dimensionless Http_Humidity "HTTP вологість [%.0f %unit%]" <humidity> (gHumidity) ["Measurement","Humidity"] { channel="http:url:api:humidity", unit="%", stateDescription=""[pattern="%.0f %unit%", readOnly="true"] }
+Number:Pressure Http_Pressure "HTTP тиск [%.1f %unit%]" <pressure> (gPressure) ["Measurement","Pressure"] { channel="http:url:api:pressure", unit="hPa", stateDescription=""[pattern="%.1f %unit%", readOnly="true"] }
+Number:Speed Http_Wind "HTTP вітер [%.1f %unit%]" <wind> (gWeather) ["Measurement","Wind"] { channel="http:url:api:wind", unit="m/s", stateDescription=""[pattern="%.1f %unit%", readOnly="true"] }
+String Http_Quality "HTTP якість даних [%s]" <none> (gWeather) { channel="http:url:api:quality" }
+String Http_Json "HTTP /current JSON" <text> { channel="http:url:api:currentJson" }
+DateTime Http_LastSeen "HTTP останнє оновлення [%1$td.%1$tm %1$tH:%1$tM:%1$tS]" <time> (gSystem)
+
+// ---------- BLE ----------
+Number:Temperature Ble_Temperature "BLE температура [%.2f %unit%]" <temperature> (gTemperature) ["Measurement","Temperature"] { channel="mqtt:topic:bleadapter:sensor:temperature", unit="°C", stateDescription=""[pattern="%.2f %unit%", readOnly="true"] }
+Number:Dimensionless Ble_Humidity "BLE вологість [%.2f %unit%]" <humidity> (gHumidity) ["Measurement","Humidity"] { channel="mqtt:topic:bleadapter:sensor:humidity", unit="%", stateDescription=""[pattern="%.2f %unit%", readOnly="true"] }
+String Ble_TemperatureRaw "BLE 2A6E hex [%s]" <text> (gWeather) { channel="mqtt:topic:bleadapter:sensor:temperatureRaw" }
+String Ble_HumidityRaw "BLE 2A6F hex [%s]" <text> (gWeather) { channel="mqtt:topic:bleadapter:sensor:humidityRaw" }
+DateTime Ble_LastSeen "BLE останнє оновлення [%1$td.%1$tm %1$tH:%1$tM:%1$tS]" <time> (gSystem)

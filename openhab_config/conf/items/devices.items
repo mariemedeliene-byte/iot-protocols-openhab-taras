@@ -1,0 +1,28 @@
+// devices.items - керування розумними пристроями (MQTT) і стан HTTP-реєстру пристроїв.
+
+Group gDevices "Розумні пристрої" <switch>
+
+Switch Mqtt_LampPower "Лампа: живлення" <light> (gDevices) ["Switch","Lighting"] { channel="mqtt:topic:monitor:lamp:power", autoupdate="false" }
+Dimmer Mqtt_LampBrightness "Лампа: яскравість [%d %%]" <light> (gDevices) ["Control","Lighting"] { channel="mqtt:topic:monitor:lamp:brightness", autoupdate="false" }
+Switch Mqtt_FanPower "Вентилятор: живлення" <fan> (gDevices) ["Switch"] { channel="mqtt:topic:monitor:fan:power", autoupdate="false" }
+Dimmer Mqtt_FanSpeed "Вентилятор: швидкість [%d %%]" <fan> (gDevices) ["Control"] { channel="mqtt:topic:monitor:fan:speed", autoupdate="false" }
+String Mqtt_FanMode "Вентилятор: режим [%s]" <fan> (gDevices) { channel="mqtt:topic:monitor:fan:mode", autoupdate="false" }
+Switch Mqtt_AutoMode "Автоматичне керування пристроями" <settings> (gDevices)
+
+Number Http_DevicesTotal "HTTP пристроїв усього [%d]" <network> (gDevices) { channel="http:url:api:devTotal" }
+Number Http_DevicesOnline "HTTP пристроїв online [%d]" <network> (gDevices) { channel="http:url:api:devOnline" }
+Number Http_DevicesOffline "HTTP пристроїв offline [%d]" <network> (gDevices) { channel="http:url:api:devOffline" }
+Number Http_DevSensors "HTTP датчиків [%d]" <network> (gDevices) { channel="http:url:api:devSensors" }
+Number Http_DevActuators "HTTP виконавчих [%d]" <network> (gDevices) { channel="http:url:api:devActuators" }
+Number Http_DevGateways "HTTP шлюзів [%d]" <network> (gDevices) { channel="http:url:api:devGateways" }
+
+Switch Ble_AdapterScan "BLE сканування" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:adapter:scan", autoupdate="false" }
+Number Ble_Discovered "BLE знайдено пристроїв [%d]" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:adapter:discovered" }
+String Ble_Devices "BLE виявлені (JSON)" <text> { channel="mqtt:topic:bleadapter:adapter:devices" }
+String Ble_AdapterState "BLE адаптер [%s]" <bluetooth> (gSystem) { channel="mqtt:topic:bleadapter:adapter:adapterState" }
+
+String Beacon_Uuid "Beacon UUID [%s]" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:beacon:uuid" }
+Number Beacon_Major "Beacon Major [%d]" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:beacon:major" }
+Number Beacon_Minor "Beacon Minor [%d]" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:beacon:minor" }
+Number Beacon_TxPower "Beacon TxPower [%d dBm]" <bluetooth> (gDevices) { channel="mqtt:topic:bleadapter:beacon:txPower" }
+Number:Length Beacon_Distance "Beacon відстань [%.2f %unit%]" <distance> (gDevices) { channel="mqtt:topic:bleadapter:beacon:distance", unit="m" }

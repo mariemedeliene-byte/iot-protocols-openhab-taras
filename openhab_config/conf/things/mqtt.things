@@ -1,0 +1,102 @@
+// mqtt.things - MQTT-частина емулятора метеостанції (Практична робота 3).
+// Два клієнти одного брокера: monitor (openHAB читає й керує) і station (емулятор публікує).
+// Паролі в репозиторії не зберігаються: @@...@@ підставляє scripts/deploy.py з локального файлу.
+
+Bridge mqtt:broker:monitor "Mosquitto: клієнт моніторингу" [
+    host="127.0.0.1",
+    port=1883,
+    secure=false,
+    clientID="pr3-oh-monitor",
+    username="oh_pr3",
+    password="@@MQTT_PW_MONITOR@@",
+    qos=1,
+    keepAlive=30,
+    reconnectTime=3000,
+    // Birth/Last Will самого openHAB-клієнта
+    birthTopic="alk43/pr3/oh/status", birthMessage="online", birthRetain=true,
+    shutdownTopic="alk43/pr3/oh/status", shutdownMessage="offline", shutdownRetain=true,
+    lwtTopic="alk43/pr3/oh/status", lwtMessage="offline", lwtQos=1, lwtRetain=true
+]
+{
+    // ---- Погодний датчик: окремі канали з одного JSON-повідомлення (JSONPATH) ----
+    Thing topic weather "MQTT: погодний датчик" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/mqtt/status",
+        payloadAvailable="online",
+        payloadNotAvailable="offline"
+    ]
+    {
+        Channels:
+            Type number : temperature "Температура" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.temperature", unit="°C", qos=1 ]
+            Type number : humidity "Вологість" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.humidity", unit="%", qos=1 ]
+            Type number : pressure "Тиск" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.pressure", unit="hPa", qos=1 ]
+            Type number : rssi "RSSI Wi-Fi, dBm" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.rssi", qos=1 ]
+            Type number : seq "Номер повідомлення" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.seq", qos=1 ]
+            Type string : trend "Тренд тиску" [ stateTopic="alk43/pr3/mqtt/weather", transformationPattern="JSONPATH:$.trend", qos=1 ]
+            Type string : json "Сире JSON-повідомлення" [ stateTopic="alk43/pr3/mqtt/weather", qos=1 ]
+            Type string : stationStatus "Статус станції (LWT)" [ stateTopic="alk43/pr3/mqtt/status", qos=1 ]
+    }
+
+    // ---- Розумні пристрої: команда на /set, підтвердження стану на /state ----
+    Thing topic lamp "MQTT: лампа" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/mqtt/status",
+        payloadAvailable="online",
+        payloadNotAvailable="offline"
+    ]
+    {
+        Channels:
+            Type switch : power "Живлення лампи" [ stateTopic="alk43/pr3/mqtt/lamp/power/state", commandTopic="alk43/pr3/mqtt/lamp/power/set", on="ON", off="OFF", qos=1, retained=false ]
+            Type dimmer : brightness "Яскравість лампи" [ stateTopic="alk43/pr3/mqtt/lamp/brightness/state", commandTopic="alk43/pr3/mqtt/lamp/brightness/set", min=0, max=100, qos=1, retained=false ]
+    }
+
+    Thing topic fan "MQTT: вентилятор" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/mqtt/status",
+        payloadAvailable="online",
+        payloadNotAvailable="offline"
+    ]
+    {
+        Channels:
+            Type switch : power "Живлення вентилятора" [ stateTopic="alk43/pr3/mqtt/fan/power/state", commandTopic="alk43/pr3/mqtt/fan/power/set", on="ON", off="OFF", qos=1, retained=false ]
+            Type dimmer : speed "Швидкість вентилятора" [ stateTopic="alk43/pr3/mqtt/fan/speed/state", commandTopic="alk43/pr3/mqtt/fan/speed/set", min=0, max=100, qos=1, retained=false ]
+            Type string : mode "Режим (рядок)" [ stateTopic="alk43/pr3/mqtt/fan/mode/state", commandTopic="alk43/pr3/mqtt/fan/mode/set", qos=1, retained=false ]
+    }
+}
+
+// Другий клієнт: емулятор станції. Його Last Will показує, що станція зникла.
+// Усі публікації з правил ідуть через дію цього Bridge (getActions("mqtt","mqtt:broker:station")).
+Bridge mqtt:broker:station "Mosquitto: емулятор станції" [
+    host="127.0.0.1",
+    port=1883,
+    secure=false,
+    clientID="pr3-station-emulator",
+    username="station",
+    password="@@MQTT_PW_STATION@@",
+    qos=1,
+    keepAlive=30,
+    reconnectTime=3000,
+    birthTopic="alk43/pr3/mqtt/status", birthMessage="online", birthRetain=true,
+    shutdownTopic="alk43/pr3/mqtt/status", shutdownMessage="offline", shutdownRetain=true,
+    lwtTopic="alk43/pr3/mqtt/status", lwtMessage="offline", lwtQos=1, lwtRetain=true
+]
+{
+    // Канали лише на публікацію (commandTopic), retained=true, QoS 1: так емулятор «відповідає» як пристрій.
+    // Правила пишуть у Pub_* Items, openHAB публікує їх від імені клієнта station.
+    Thing topic pub "Емулятор: канали публікації" @ "Virtual Lab" [ ]
+    {
+        Channels:
+            Type string : weather "Погода (JSON)" [ commandTopic="alk43/pr3/mqtt/weather", retained=true, qos=1 ]
+            Type string : lampPower "Лампа: стан живлення" [ commandTopic="alk43/pr3/mqtt/lamp/power/state", retained=true, qos=1 ]
+            Type string : lampBrightness "Лампа: стан яскравості" [ commandTopic="alk43/pr3/mqtt/lamp/brightness/state", retained=true, qos=1 ]
+            Type string : fanPower "Вентилятор: стан живлення" [ commandTopic="alk43/pr3/mqtt/fan/power/state", retained=true, qos=1 ]
+            Type string : fanSpeed "Вентилятор: стан швидкості" [ commandTopic="alk43/pr3/mqtt/fan/speed/state", retained=true, qos=1 ]
+            Type string : fanMode "Вентилятор: стан режиму" [ commandTopic="alk43/pr3/mqtt/fan/mode/state", retained=true, qos=1 ]
+            Type string : bleAdapterState "BLE: стан адаптера" [ commandTopic="alk43/pr3/ble/adapter/state", retained=true, qos=1 ]
+            Type string : bleAdapterDevices "BLE: виявлені пристрої" [ commandTopic="alk43/pr3/ble/adapter/devices", retained=true, qos=1 ]
+            Type string : bleScanState "BLE: стан сканування" [ commandTopic="alk43/pr3/ble/adapter/scan/state", retained=true, qos=1 ]
+            Type string : bleLink "BLE: зв'язок датчика" [ commandTopic="alk43/pr3/ble/AABBCCDDEE01/link", retained=true, qos=1 ]
+            Type string : bleState "BLE: стан датчика" [ commandTopic="alk43/pr3/ble/AABBCCDDEE01/state", retained=true, qos=1 ]
+            Type string : bleGattTemp "BLE: GATT 181A/2A6E" [ commandTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6E", retained=true, qos=1 ]
+            Type string : bleGattHum "BLE: GATT 181A/2A6F" [ commandTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6F", retained=true, qos=1 ]
+            Type string : bleGattBat "BLE: GATT 180F/2A19" [ commandTopic="alk43/pr3/ble/AABBCCDDEE01/180F/2A19", retained=true, qos=1 ]
+            Type string : bleBeaconAdv "BLE: iBeacon advertisement" [ commandTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", retained=true, qos=1 ]
+    }
+}

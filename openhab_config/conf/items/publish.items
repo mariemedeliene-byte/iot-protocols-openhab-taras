@@ -1,0 +1,17 @@
+// publish.items - канали публікації емулятора (команда в Item = публікація в брокер від клієнта station).
+Group gPublish "Канали публікації емулятора" <network>
+String Pub_Weather "Публікація: Weather" (gPublish) { channel="mqtt:topic:station:pub:weather" }
+String Pub_LampPower "Публікація: LampPower" (gPublish) { channel="mqtt:topic:station:pub:lampPower" }
+String Pub_LampBrightness "Публікація: LampBrightness" (gPublish) { channel="mqtt:topic:station:pub:lampBrightness" }
+String Pub_FanPower "Публікація: FanPower" (gPublish) { channel="mqtt:topic:station:pub:fanPower" }
+String Pub_FanSpeed "Публікація: FanSpeed" (gPublish) { channel="mqtt:topic:station:pub:fanSpeed" }
+String Pub_FanMode "Публікація: FanMode" (gPublish) { channel="mqtt:topic:station:pub:fanMode" }
+String Pub_BleAdapterState "Публікація: BleAdapterState" (gPublish) { channel="mqtt:topic:station:pub:bleAdapterState" }
+String Pub_BleAdapterDevices "Публікація: BleAdapterDevices" (gPublish) { channel="mqtt:topic:station:pub:bleAdapterDevices" }
+String Pub_BleScanState "Публікація: BleScanState" (gPublish) { channel="mqtt:topic:station:pub:bleScanState" }
+String Pub_BleLink "Публікація: BleLink" (gPublish) { channel="mqtt:topic:station:pub:bleLink" }
+String Pub_BleState "Публікація: BleState" (gPublish) { channel="mqtt:topic:station:pub:bleState" }
+String Pub_BleGattTemp "Публікація: BleGattTemp" (gPublish) { channel="mqtt:topic:station:pub:bleGattTemp" }
+String Pub_BleGattHum "Публікація: BleGattHum" (gPublish) { channel="mqtt:topic:station:pub:bleGattHum" }
+String Pub_BleGattBat "Публікація: BleGattBat" (gPublish) { channel="mqtt:topic:station:pub:bleGattBat" }
+String Pub_BleBeaconAdv "Публікація: BleBeaconAdv" (gPublish) { channel="mqtt:topic:station:pub:bleBeaconAdv" }

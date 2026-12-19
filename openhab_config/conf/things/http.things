@@ -1,0 +1,49 @@
+// http.things - HTTP/REST-частина. REST-відповіді емулятор кладе у conf/html/api,
+// openHAB віддає їх за адресою http://127.0.0.1:8081/static/api/<файл>.json.
+
+Thing http:url:api "HTTP: REST API метеостанції" @ "Virtual Lab" [
+    baseURL="http://127.0.0.1:8081/static/api/",
+    refresh=60,
+    timeout=3000,
+    delay=200,
+    stateMethod="GET",
+    contentType="application/json",
+    headers="Accept=application/json","X-Api-Key=@@HTTP_API_KEY@@","User-Agent=pr3-openhab-client",
+    ignoreSSLErrors=false
+]
+{
+    Channels:
+        // /current
+        Type number : temperature "Температура (API)" [ stateExtension="current.json", stateTransformation="JSONPATH:$.main.temperature", unit="°C" ]
+        Type number : humidity "Вологість (API)" [ stateExtension="current.json", stateTransformation="JSONPATH:$.main.humidity", unit="%" ]
+        Type number : pressure "Тиск (API)" [ stateExtension="current.json", stateTransformation="JSONPATH:$.main.pressure", unit="hPa" ]
+        Type number : wind "Вітер (API)" [ stateExtension="current.json", stateTransformation="JSONPATH:$.wind.speed", unit="m/s" ]
+        Type string : quality "Якість даних (API)" [ stateExtension="current.json", stateTransformation="JSONPATH:$.quality" ]
+        Type string : currentJson "Сире JSON /current" [ stateExtension="current.json" ]
+        // /status
+        Type string : apiStatus "Статус API" [ stateExtension="status.json", stateTransformation="JSONPATH:$.status" ]
+        Type number : uptime "Аптайм API, с" [ stateExtension="status.json", stateTransformation="JSONPATH:$.uptime_s" ]
+        Type number : responseMs "Час відповіді, мс" [ stateExtension="status.json", stateTransformation="JSONPATH:$.response_ms" ]
+        Type number : requests "Запитів усього" [ stateExtension="status.json", stateTransformation="JSONPATH:$.requests_total" ]
+        Type number : errors "Помилок усього" [ stateExtension="status.json", stateTransformation="JSONPATH:$.errors_total" ]
+        // /devices
+        Type number : devTotal "Пристроїв усього" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.total" ]
+        Type number : devOnline "Пристроїв online" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.online" ]
+        Type number : devOffline "Пристроїв offline" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.offline" ]
+        Type number : devSensors "Датчиків" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.types.sensors" ]
+        Type number : devActuators "Виконавчих пристроїв" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.types.actuators" ]
+        Type number : devGateways "Шлюзів" [ stateExtension="devices.json", stateTransformation="JSONPATH:$.types.gateways" ]
+}
+
+// Ендпоінт, якого спочатку немає: перевірка обробки помилок (404 -> Thing OFFLINE, повтор за refresh).
+Thing http:url:fault "HTTP: ендпоінт для перевірки помилок" @ "Virtual Lab" [
+    baseURL="http://127.0.0.1:8081/static/api/fault.json",
+    refresh=10,
+    timeout=2000,
+    delay=100,
+    headers="Accept=application/json"
+]
+{
+    Channels:
+        Type string : faultStatus "Статус (fault.json)" [ stateTransformation="JSONPATH:$.status" ]
+}

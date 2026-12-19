@@ -1,0 +1,5 @@
+secrets*
+*.pem
+*.bak
+__pycache__/
+*.pyc

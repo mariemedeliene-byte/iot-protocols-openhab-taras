@@ -1,0 +1,69 @@
+// ble.things - BLE-частина. Binding bluetooth (BlueZ) працює лише на Linux з фізичним адаптером,
+// на Windows-ПК стенда його немає. Тому BLE-пристрої емулюються як шлюз BLE->MQTT:
+// топіки повторюють структуру GATT (адреса/сервіс/характеристика), значення кодуються так само,
+// як у специфікації (hex, little-endian).
+// Адреса датчика: AA:BB:CC:DD:EE:01 -> AABBCCDDEE01; beacon: AA:BB:CC:DD:EE:02.
+
+Bridge mqtt:broker:bleadapter "BLE-адаптер (віртуальний шлюз BLE-MQTT)" [
+    host="127.0.0.1",
+    port=1883,
+    secure=false,
+    clientID="pr3-ble-adapter",
+    username="oh_pr3",
+    password="@@MQTT_PW_MONITOR@@",
+    qos=1,
+    keepAlive=30,
+    reconnectTime=3000
+]
+{
+    // ---- Адаптер: сканування і виявлення пристроїв ----
+    Thing topic adapter "BLE: адаптер hci0" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/ble/adapter/state",
+        payloadAvailable="up",
+        payloadNotAvailable="down"
+    ]
+    {
+        Channels:
+            Type switch : scan "Сканування" [ stateTopic="alk43/pr3/ble/adapter/scan/state", commandTopic="alk43/pr3/ble/adapter/scan/set", on="ON", off="OFF", qos=1 ]
+            Type number : discovered "Знайдено пристроїв" [ stateTopic="alk43/pr3/ble/adapter/devices", transformationPattern="JSONPATH:$.count", qos=1 ]
+            Type string : devices "Список виявлених (JSON)" [ stateTopic="alk43/pr3/ble/adapter/devices", qos=1 ]
+            Type string : adapterState "Стан адаптера" [ stateTopic="alk43/pr3/ble/adapter/state", qos=1 ]
+    }
+
+    // ---- Датчик: GATT Environmental Sensing (181A) + Battery (180F) ----
+    Thing topic sensor "BLE: датчик AA:BB:CC:DD:EE:01" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/ble/AABBCCDDEE01/link",
+        payloadAvailable="connected",
+        payloadNotAvailable="disconnected"
+    ]
+    {
+        Channels:
+            // 181A / 2A6E Temperature: sint16, крок 0,01 °C
+            Type number : temperature "Температура (181A/2A6E)" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6E", transformationPattern="JSONPATH:$.value", unit="°C", qos=1 ]
+            Type string : temperatureRaw "Сирі байти 2A6E (hex)" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6E", transformationPattern="JSONPATH:$.raw", qos=1 ]
+            // 181A / 2A6F Humidity: uint16, крок 0,01 %
+            Type number : humidity "Вологість (181A/2A6F)" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6F", transformationPattern="JSONPATH:$.value", unit="%", qos=1 ]
+            Type string : humidityRaw "Сирі байти 2A6F (hex)" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/181A/2A6F", transformationPattern="JSONPATH:$.raw", qos=1 ]
+            // 180F / 2A19 Battery Level: uint8, %
+            Type number : battery "Батарея (180F/2A19)" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/180F/2A19", transformationPattern="JSONPATH:$.value", unit="%", qos=1 ]
+            Type number : rssi "RSSI датчика, dBm" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/state", transformationPattern="JSONPATH:$.rssi", qos=1 ]
+            Type string : connection "Стан з'єднання" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/state", transformationPattern="JSONPATH:$.state", qos=1 ]
+            Type number : reconnects "Кількість перепідключень" [ stateTopic="alk43/pr3/ble/AABBCCDDEE01/state", transformationPattern="JSONPATH:$.reconnects", qos=1 ]
+    }
+
+    // ---- iBeacon: UUID / Major / Minor / TxPower ----
+    Thing topic beacon "BLE: beacon AA:BB:CC:DD:EE:02" @ "Virtual Lab" [
+        availabilityTopic="alk43/pr3/ble/adapter/state",
+        payloadAvailable="up",
+        payloadNotAvailable="down"
+    ]
+    {
+        Channels:
+            Type string : uuid "Proximity UUID" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.uuid", qos=1 ]
+            Type number : major "Major" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.major", qos=1 ]
+            Type number : minor "Minor" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.minor", qos=1 ]
+            Type number : txPower "Tx Power на 1 м, dBm" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.txPower", qos=1 ]
+            Type number : rssi "RSSI beacon, dBm" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.rssi", qos=1 ]
+            Type number : distance "Оцінена відстань" [ stateTopic="alk43/pr3/ble/beacon/AABBCCDDEE02/adv", transformationPattern="JSONPATH:$.distance_m", unit="m", qos=1 ]
+    }
+}
