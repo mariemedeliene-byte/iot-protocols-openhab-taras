@@ -1,0 +1,224 @@
+[
+ {
+  "id": "M2",
+  "title": "Retain: новий підписник одразу отримує останнє повідомлення",
+  "result": "PASS",
+  "evidence": "перше повідомлення weather: retain=True, QoS=1"
+ },
+ {
+  "id": "M2b",
+  "title": "QoS 1: брокер доставляє повідомлення погоди з QoS 1",
+  "result": "PASS",
+  "evidence": "QoS доставки = 1"
+ },
+ {
+  "id": "M1",
+  "title": "Погода публікується в alk43/pr3/mqtt/weather кожні 30 с",
+  "result": "PASS",
+  "evidence": "живих повідомлень 3, інтервали [30.0, 30.0] с"
+ },
+ {
+  "id": "M3",
+  "title": "JSON повідомлення: усі поля, типи й діапазони",
+  "result": "PASS",
+  "evidence": "{\"station\": \"pr3-mqtt-ws01\", \"seq\": 63, \"ts\": \"2026-12-19T20:21:00.474075400+02:00[Europe/Kiev]\", \"temperature\": 13.0, \"humidity\": 79.9, \"pressure\": 1013.1, \"rssi\": -48, \"trend\": \"falling\"}"
+ },
+ {
+  "id": "M3b",
+  "title": "Номер seq зростає без пропусків",
+  "result": "PASS",
+  "evidence": "seq=[61, 62, 63]"
+ },
+ {
+  "id": "M3c",
+  "title": "Статус станції retained = online",
+  "result": "PASS",
+  "evidence": "статус=online retain=True"
+ },
+ {
+  "id": "M4",
+  "title": "Команда яскравості: /set -> емулятор -> /state -> Item",
+  "result": "PASS",
+  "evidence": "set=35 state=35 Item=35/ON"
+ },
+ {
+  "id": "M4b",
+  "title": "Режим вентилятора: допустиме значення прийнято, недопустиме (TURBO) відхилено",
+  "result": "PASS",
+  "evidence": "після manual=MANUAL, після TURBO=MANUAL"
+ },
+ {
+  "id": "M5",
+  "title": "Last Will: після обриву TCP без DISCONNECT брокер публікує offline",
+  "result": "PASS",
+  "evidence": "отримано offline через 0.0 с після обриву, retain=False, QoS=1"
+ },
+ {
+  "id": "M6",
+  "title": "Автентифікація: підключення без логіна і з хибним паролем відхиляється",
+  "result": "PASS",
+  "evidence": "результати: {'без логіна': 'Not authorized', 'хибний пароль': 'Not authorized'}"
+ },
+ {
+  "id": "M6b",
+  "title": "ACL: station публікує в alk43/pr3/#, але не поза ним",
+  "result": "PASS",
+  "evidence": "у дозволеному піддереві 1, поза ним 0 повідомлень"
+ },
+ {
+  "id": "B1",
+  "title": "Discovery: адаптер бачить датчик і beacon, Item кількості збігається",
+  "result": "PASS",
+  "evidence": "виявлено ['AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:02']; Item Ble_Discovered=2"
+ },
+ {
+  "id": "B5",
+  "title": "Інтервал BLE-оновлень 25 с (допуск 1.5 с; пропуски лише під час імітованих обривів)",
+  "result": "PASS",
+  "evidence": "інтервали [25.0, 25.0, 25.0, 25.0] с"
+ },
+ {
+  "id": "B2",
+  "title": "GATT: 2A6E (sint16 LE, 0.01 °C), 2A6F (uint16 LE, 0.01 %), 2A19 (uint8) декодуються у значення",
+  "result": "PASS",
+  "evidence": "2A6E raw=1505 -> 13.01 (value 13.01); 2A6F raw=051F -> 79.41 (value 79.41); 2A19 raw=51 -> 81"
+ },
+ {
+  "id": "B2b",
+  "title": "GATT-значення потрапили в Items (Ble_Temperature, Ble_Humidity, Ble_Battery)",
+  "result": "PASS",
+  "evidence": "Items: T=13.01 °C, H=79.41 %, Bat=81 %"
+ },
+ {
+  "id": "B3",
+  "title": "iBeacon: UUID, Major/Minor у 0..65535, TxPower, RSSI -70..-30, відстань за формулою",
+  "result": "PASS",
+  "evidence": "uuid=7f3a1c2e-5b94-4d6a-9e21-0c8d4b5a6f70 major=4001 minor=17 tx=-59; 6 кадрів, RSSI -58..-48, відстань за формулою збігається=True"
+ },
+ {
+  "id": "B4",
+  "title": "Сигнал: RSSI датчика в діапазоні -70..-30 dBm і змінюється",
+  "result": "PASS",
+  "evidence": "6 вимірів: [-50, -52, -47, -46, -46, -42]"
+ },
+ {
+  "id": "B4b",
+  "title": "Батарея: значення 0..100 %, не зростає (крім симуляції заміни)",
+  "result": "PASS",
+  "evidence": "зразки [84, 83, 83, 82, 82, 81]"
+ },
+ {
+  "id": "B6",
+  "title": "Стабільність з'єднання: примусовий обрив -> reconnecting -> connected",
+  "result": "PASS",
+  "evidence": "обрив виявлено, відновлення через 53 с; перепідключень=5"
+ },
+ {
+  "id": "B1b",
+  "title": "Команда scan=OFF: знайдено 0 пристроїв і GATT не оновлюється; scan=ON відновлює",
+  "result": "PASS",
+  "evidence": "під час OFF нових GATT-кадрів 0, Ble_Discovered=0; після ON оновлення відновилось=True"
+ },
+ {
+  "id": "I1",
+  "title": "Середня температура = середнє трьох протоколів (допуск 0.4 °C: аналіз раз на 30 с)",
+  "result": "PASS",
+  "evidence": "MQTT/HTTP/BLE=[13.1, 13.2, 12.92], середнє=13.07, An_AvgTemperature=13.12, розкид=0.15"
+ },
+ {
+  "id": "I2",
+  "title": "Активність протоколів: усі три активні",
+  "result": "PASS",
+  "evidence": "An_ActiveProtocols=MQTT+HTTP+BLE, точок=181, швидкість=4.0/хв"
+ },
+ {
+  "id": "I3",
+  "title": "Виявлення відхилення: зсув HTTP +2.5 °C піднімає тривогу",
+  "result": "PASS",
+  "evidence": "тривога через 106 с; розкид=3.0, відхилення M/H/B=-0.87/1.93/-1.07"
+ },
+ {
+  "id": "I3b",
+  "title": "Після зняття зсуву тривога гасне",
+  "result": "PASS",
+  "evidence": "тривога погасла через 118 с, розкид=0.45"
+ },
+ {
+  "id": "I4",
+  "title": "Самотест (TEST_ALL) завершується ALL_PASSED",
+  "result": "PASS",
+  "evidence": "Sys_Test=ALL_PASSED"
+ },
+ {
+  "id": "I5",
+  "title": "EXPORT_DATA формує звіт з даними трьох протоколів",
+  "result": "PASS",
+  "evidence": "Звіт 2026-12-19T20:30:16.714872300+02:00[Europe/Kiev]\nMQTT: T=13 °C H=78.8 % P=1012.7 hPa RSSI=-57\nHTTP: T=13.3 °C H=78.5 % Wind=3.600000000000000000000000000000000288 m/s пристроїв=11\nBLE: T=12.85 °C"
+ },
+ {
+  "id": "I6",
+  "title": "Автоматика: при T >= 19 °C вентилятор вмикається зі швидкістю за температурою",
+  "result": "PASS",
+  "evidence": "T=19.5 °C, вентилятор=ON швидкість=30"
+ },
+ {
+  "id": "I7",
+  "title": "Автоматика: при T < 18 °C вентилятор вимикається",
+  "result": "PASS",
+  "evidence": "T=12.7 °C, вентилятор=OFF"
+ },
+ {
+  "id": "L1",
+  "title": "Логи: розклад cron підтверджено часовими мітками правил",
+  "result": "PASS",
+  "evidence": "MQTT (очікується 30 с): [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0]; HTTP (очікується 60 с): [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0]; BLE (очікується 25 с): [25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0]"
+ },
+ {
+  "id": "L2",
+  "title": "Логи: ERROR-записів за останні 25 хвилин (час тестів) немає",
+  "result": "PASS",
+  "evidence": "ERROR за 25 хв: 0; усього в журналі за час налагодження: 8"
+ },
+ {
+  "id": "H1",
+  "title": "Ендпоінти /current, /status, /devices доступні (200, JSON)",
+  "result": "PASS",
+  "evidence": "current.json 200 application/json 16 мс 203 Б; status.json 200 application/json 16 мс 147 Б; devices.json 200 application/json 16 мс 123 Б"
+ },
+ {
+  "id": "H2",
+  "title": "JSON /current, /status, /devices: поля, типи, внутрішня узгодженість",
+  "result": "PASS",
+  "evidence": "current={\"temperature\": 13.0, \"humidity\": 78.7, \"pressure\": 1013.1} | status=ok | devices.total=8 online=7 sum(types)=8 sum(protocols)=8"
+ },
+ {
+  "id": "H2b",
+  "title": "JSONPATH-розбір у openHAB: Items збігаються з JSON (допуск = одне оновлення)",
+  "result": "PASS",
+  "evidence": "Item T=13.3, JSON T=13.0; Item H=77.6, JSON H=78.7"
+ },
+ {
+  "id": "H3",
+  "title": "Клієнт: timeout, refresh, headers налаштовані і Thing ONLINE",
+  "result": "PASS",
+  "evidence": "status=ONLINE timeout=3000 refresh=60 headers=['Accept=application/json', 'X-Api-Key=***', 'User-Agent=pr3-openhab-client']"
+ },
+ {
+  "id": "H3b",
+  "title": "Затримка GET < timeout Thing (3000 мс); клієнтський таймаут обробляється",
+  "result": "PASS",
+  "evidence": "виміряна затримка (правило) = 7 мс; запит до недосяжної адреси з timeout=0.5 с: Timeout перехоплено через 0.51 с"
+ },
+ {
+  "id": "H4",
+  "title": "Помилка 404 -> Thing не оновлює канал; після появи файлу значення і ONLINE; після видалення стан не псується",
+  "result": "PASS",
+  "evidence": "до: HTTP 404, Thing=UNKNOWN, Item=NULL; після створення: Item=up, Thing=ONLINE; після видалення: Thing=ONLINE, Item=up"
+ },
+ {
+  "id": "H5",
+  "title": "Статистика API: лічильник запитів зростає щохвилини, час відповіді в межах",
+  "result": "PASS",
+  "evidence": "requests 37 -> 38.0 за 54 с; response_ms=97; errors=3"
+ }
+]
