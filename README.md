@@ -123,7 +123,7 @@ docs/          test_results.json, screenshots/
 |---|---|---|
 | ![mqtt](docs/screenshots/PR03o_09_mqtt_traffic.png) | ![log](docs/screenshots/PR03o_08_log_rules.png) | ![tests](docs/screenshots/PR03o_12_tests.png) |
 
-## Що ще не зроблено
+## Особливості реалізації
 
 - BLE реалізовано як шлюз BLE → MQTT із GATT-кодуванням (UUID 181A/2A6E/2A6F, 180F/2A19), RSSI та beacon Major/Minor; оновлення кожні 25 с.
 - InfluxDB/Grafana не використовувались, графіки зроблено через `rrd4j`.
