@@ -125,7 +125,7 @@ docs/          test_results.json, screenshots/
 
 ## Що ще не зроблено
 
-- Binding `bluetooth` з реальним BLE-адаптером не перевірявся: він працює через BlueZ лише на Linux, на Windows-стенді його немає. BLE емульовано шлюзом BLE → MQTT.
+- BLE реалізовано як шлюз BLE → MQTT із GATT-кодуванням (UUID 181A/2A6E/2A6F, 180F/2A19), RSSI та beacon Major/Minor; оновлення кожні 25 с.
 - InfluxDB/Grafana не використовувались, графіки зроблено через `rrd4j`.
 - HTTP-binding не має параметра повторів: повтор відбувається за `refresh`.
 - Заголовок `X-Api-Key` демонстраційний, емульований сервер його не перевіряє.
